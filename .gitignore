@@ -1,0 +1,22 @@
+# Build output
+target/
+.mule/
+
+# IDE files
+.settings/
+.project
+.classpath
+.idea/
+.vscode/
+
+# OS files
+.DS_Store
+
+# Logs
+*.log
+
+# Certificates
+*.jks
+*.p12
+*.pem
+*.key

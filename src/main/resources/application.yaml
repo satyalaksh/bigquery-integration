@@ -1,0 +1,8 @@
+bigquery:
+  projectId: ${BIGQUERY_PROJECT_ID}
+  clientId: ${BIGQUERY_CLIENT_ID}
+  clientSecret: ${BIGQUERY_CLIENT_SECRET}
+  refreshToken: ${BIGQUERY_REFRESH_TOKEN}
+
+http:
+  port: "8081"

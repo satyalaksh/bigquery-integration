@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:bigquery="http://www.mulesoft.org/schema/mule/bigquery"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/bigquery http://www.mulesoft.org/schema/mule/bigquery/current/mule-bigquery.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="8c1a52a5-4953-40bf-a1f1-4e9725dcae09" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	 <bigquery:config name="BigQuery__Configuration" doc:name="BigQuery  Configuration" doc:id="3f249939-9901-44fe-a71b-66dbedc2b17a" >
+		<bigquery:oauth2-connection projectId="${bigquery.projectId}">
+			<bigquery:oauth-authorization-code consumerKey="${bigquery.clientId}" consumerSecret="${bigquery.clientSecret}"/>
+			<bigquery:oauth-callback-config listenerConfig="HTTP_Listener_config" callbackPath="/callback" authorizePath="/authorize" externalCallbackUrl="http://localhost:8081/callback" />
+			<bigquery:oauth-store-config objectStore="Object_store" />
+		</bigquery:oauth2-connection>
+	</bigquery:config>
+	<configuration-properties doc:name="Configuration properties" doc:id="0ad258e1-7740-4cd3-93a7-d6ea9cba8855" file="application.yaml" />
+	<os:object-store name="Object_store" doc:name="Object store" doc:id="c27ac920-7112-4879-8bce-39b54a1be5b6" config-ref="ObjectStore_Config"/>
+	<os:config name="ObjectStore_Config" doc:name="ObjectStore Config" doc:id="5a98062b-a7aa-42f8-b0c5-08c6f0b86961" />
+	<flow name="getAllEmployeesFlow" doc:id="9e3ecdbf-d959-4582-9062-262f91ccdd92" >
+		<http:listener doc:name="Listener" doc:id="a63ea481-1f72-4651-8c12-f7e0bfe66eee" config-ref="HTTP_Listener_config" path="/bigquery/query"/>
+		<set-variable value="#[%dw 2.0&#10;import p from Mule&#10;output application/java&#10;&#10;---&#10;p('bigquery.projectId')]" doc:name="Set Variable" doc:id="b931f355-d5ca-4e98-b746-7f2b620d12d8" variableName="projectId"/>
+		<bigquery:query doc:name="Query" doc:id="89ff53f6-9af5-4b54-8007-020ff39e6814" config-ref="BigQuery__Configuration">
+			<bigquery:query-values-content><![CDATA[#[%dw 2.0
+output application/json
+---
+{
+	"query": "SELECT * FROM mulesoft_demo.employees LIMIT 10",
+	"useLegacySql": false,
+	 "location": "US"
+}]]]></bigquery:query-values-content>
+		</bigquery:query>
+		<ee:transform doc:name="Transform Message" doc:id="e3fc42c4-e6f6-47ae-92f9-b3b4373823ad" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload map ((row) ->
+    do {
+        var parsedRow = read(row."output", "application/json")
+        var schema = row.attributes.tableSchema.fields
+        ---
+        ((parsedRow.f) map ((item, index) ->
+            {(schema[index].name as String) : item.v}
+        )) reduce ((item, accumulator) -> accumulator ++ item)
+    }
+)]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<!-- [STUDIO:"For Each"]<foreach doc:name="For Each" doc:id="11d6967b-7181-4a27-a2fa-2ac75db2703e" >
+			<ee:transform doc:name="Transform Message" doc:id="e5f0f5e2-e116-456b-b4b8-380fd1e462db">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var resultt = read(payload."output", "application/json")
+&#45;&#45;-
+((resultt.f) map ((item, index) ->
+    {(payload.attributes.tableSchema.fields[index&#93;.name as String) : item.v}
+))
+reduce ((item, accumulator) -> accumulator ++ item)&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+			<logger level="INFO" doc:name="Logger" doc:id="f460ffa8-016a-46aa-b5f3-b2526f7cddfc" />
+			<ee:transform doc:name="Transform Message" doc:id="b8f86b84-c41e-48af-ae5e-c12333602c3c" >
+				<ee:message >
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="mergePayload" ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+vars.mergePayload default [&#93; ++ [payload&#93;&#93;&#93;></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		</foreach> [STUDIO] -->
+		<!-- [STUDIO:"Transform Message"]<ee:transform doc:name="Transform Message" doc:id="0a3ad040-d02e-4a09-970f-e39f60157e9d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+vars.mergePayload&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform> [STUDIO] -->
+		<logger level="INFO" doc:name="Logger" doc:id="355a2251-5b6e-4e2a-9aa5-f681a68a13e8" message="#[payload]--------get All Employees"/>
+	</flow>
+	<flow name="getEmployeeByIdFlow">
+    <http:listener config-ref="HTTP_Listener_config"
+        path="/employees/{id}" doc:name="GET By ID" allowedMethods="GET"/>
+
+    <bigquery:query doc:name="Get Employee By ID" doc:id="d6e236f5-74b0-40c2-b06b-1e5cb32b48e9" config-ref="BigQuery__Configuration">
+			<bigquery:query-values-content ><![CDATA[#[%dw 2.0
+output application/json
+---
+{
+    "query": "SELECT * FROM mulesoft_demo.employees WHERE id = " ++ attributes.uriParams.id,
+    "useLegacySql": false,
+    "location": "US"
+}]]]></bigquery:query-values-content>
+		</bigquery:query>
+		<ee:transform doc:name="To JSON">
+        <ee:message>
+            <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload map ((row) ->
+    do {
+        var parsedRow = read(row."output", "application/json")
+        var schema = row.attributes.tableSchema.fields
+        ---
+        ((parsedRow.f) map ((item, index) ->
+            {(schema[index].name as String) : item.v}
+        )) reduce ((item, accumulator) -> accumulator ++ item)
+    }
+)
+]]></ee:set-payload>
+        </ee:message>
+    </ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="b92beb2b-9413-494c-8f05-650b0419b39c" message="-------#[payload]-------get Emplpyees by Id"/>
+</flow>
+
+<flow name="insertEmployeeFlow">
+    <http:listener config-ref="HTTP_Listener_config"
+        path="/employees" doc:name="POST Employee"/>
+		<bigquery:query doc:name="Insert Employee" doc:id="048b912d-90e2-42d7-8fd2-6d2e0ab5a6b5" config-ref="BigQuery__Configuration">
+			<bigquery:query-values-content ><![CDATA[#[%dw 2.0
+output application/json
+---
+{
+    "query": "INSERT INTO mulesoft_demo.employees (id, name, department, salary, city) VALUES (" 
+        ++ payload.id ++ ", '" 
+        ++ payload.name ++ "', '" 
+        ++ payload.department ++ "', " 
+        ++ payload.salary ++ ", '" 
+        ++ payload.city ++ "')",
+    "useLegacySql": false,
+    "location": "US"
+}]]]></bigquery:query-values-content>
+		</bigquery:query>
+		<ee:transform doc:name="Success Response">
+        <ee:message>
+            <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "status": "success",
+    "message": "Employee inserted successfully"
+}
+]]></ee:set-payload>
+        </ee:message>
+    </ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="40a359c2-e3d3-4544-9271-7d825a574ca0" message="-----Inserting Data is successful---------"/>
+</flow>
+
+<!-- PUT - Update Employee -->
+<flow name="updateEmployeeFlow">
+    <http:listener config-ref="HTTP_Listener_config"
+        path="/employees/{id}" doc:name="PUT Employee" allowedMethods="PUT"/>
+
+    <bigquery:query doc:name="Update Employee" doc:id="131449cf-1373-4862-b509-6f261da7a1b6" config-ref="BigQuery__Configuration">
+			<bigquery:query-values-content ><![CDATA[#[%dw 2.0
+output application/json
+---
+{
+    "query": "UPDATE mulesoft_demo.employees SET name = '" 
+        ++ payload.name ++ "', department = '" 
+        ++ payload.department ++ "', salary = " 
+        ++ payload.salary ++ ", city = '" 
+        ++ payload.city ++ "' WHERE id = " 
+        ++ attributes.uriParams.id,
+    "useLegacySql": false,
+    "location": "US"
+}]]]></bigquery:query-values-content>
+		</bigquery:query>
+		<ee:transform doc:name="Success Response">
+        <ee:message>
+            <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "status": "success",
+    "message": "Employee updated successfully"
+}
+]]></ee:set-payload>
+        </ee:message>
+    </ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="1d6fd9a2-af1e-48f0-b77e-9c8d938f82a1" message="-------Employee Details is updated--------"/>
+</flow>
+
+<!-- DELETE Employee -->
+<flow name="deleteEmployeeFlow">
+    <http:listener config-ref="HTTP_Listener_config"
+        path="/employees/{id}" doc:name="DELETE Employee"/>
+
+    <set-variable value="#[attributes.uriParams.id]" doc:name="id" doc:id="4fe629d0-a825-4e70-9b5c-07c95a1d50e4" variableName="id"/>
+		<bigquery:query doc:name="Delete Employee" doc:id="0798ff46-2f1d-4e00-ab05-fcf355a6793c" config-ref="BigQuery__Configuration">
+			<bigquery:query-values-content ><![CDATA[#[%dw 2.0
+output application/json
+---
+{
+    "query": "DELETE FROM mulesoft_demo.employees WHERE id = " ++ vars.id,
+    "useLegacySql": false,
+    "location": "US"
+}]]]></bigquery:query-values-content>
+		</bigquery:query>
+
+    <ee:transform doc:name="Success Response">
+        <ee:message>
+            <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "status": "success",
+    "message": "Employee deleted successfully"
+}
+]]></ee:set-payload>
+        </ee:message>
+    </ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="62c91ecb-86ff-46e4-968a-1de015266d48" message="--------#[vars.id]: is deleted successfully------"/>
+</flow>
+	
+</mule>
